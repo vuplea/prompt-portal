@@ -40,10 +40,12 @@ Three tiers:
 
 A session is one shared pty, controlled cooperatively: the terminal window on
 the workstation renders it natively while the phone watches and types into
-the same screen. "Take control back" is typing at the workstation — the
-first keystroke snaps the pty back to the window's size. **Closing the
-window ends the session**, everywhere, always: what you see in the taskbar
-is exactly what exists.
+the same screen. When the phone reshapes the pty, the window follows —
+unmaximizing and resizing itself to the remote grid, so it always shows the
+session true to size. "Take control back" is resizing (or re-maximizing) the
+window at the workstation; in a terminal that can't follow, typing snaps the
+pty back to the window's size. **Closing the window ends the session**,
+everywhere, always: what you see in the taskbar is exactly what exists.
 
 Everything below runs on [Bun](https://bun.sh) >= 1.3.14; `bunx` comes with it.
 

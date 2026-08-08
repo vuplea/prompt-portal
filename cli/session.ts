@@ -29,7 +29,7 @@ export const KILL_GRACE_MS = 2000;
 const MIN_PTY_DIM = 2;
 const MAX_PTY_DIM = 1000;
 
-function clampDim(n: number): number {
+export function clampDim(n: number): number {
   return Math.min(Math.max(n, MIN_PTY_DIM), MAX_PTY_DIM);
 }
 

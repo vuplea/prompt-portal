@@ -6,7 +6,7 @@ import { configureHostConsole } from './console';
 import { maintainLink, type Post } from './link';
 import { muteConsole, setLogTag } from './log';
 import { InputScheduler } from './schedule';
-import { KILL_GRACE_MS, Session } from './session';
+import { clampDim, KILL_GRACE_MS, Session } from './session';
 
 // `prompt-portal` — one session, one process. Owns the pty, renders it natively in the
 // terminal it was started in (the window *is* the session: closing it kills
@@ -76,6 +76,57 @@ function makeLocalPresenceProbe(): () => boolean {
     };
   } catch {
     return () => true;
+  }
+}
+
+// The window follows a remote resize via XTWINOPS `CSI 8` (see the windowed
+// block below), but Windows Terminal applies that resize without clearing
+// WS_MAXIMIZE and ignores `CSI 9;0` (restore) — leaving a shrunken window
+// still flagged maximized, which cannot be edge-resized and snaps to stale
+// bounds when restored later. So a maximized window is unmaximized through
+// Win32 before the escape: ShowWindowAsync, which posts rather than waits
+// (a wedged terminal thread must not hang the host — it is the session's
+// lifeline), with SW_SHOWNOACTIVATE, which restores without activating (a
+// phone resize must not steal focus at the workstation); a minimized window
+// is left alone rather than popped onto the desktop. Under ConPTY,
+// GetConsoleWindow() is a hidden PseudoConsoleWindow owned by the hosting
+// terminal window — the handle to show. Where no owner exists (classic
+// conhost, non-Windows, FFI failure) this reports false and does nothing.
+const GW_OWNER = 4;
+const SW_SHOWNOACTIVATE = 4;
+
+// The posted unmaximize lands whenever the terminal's thread gets to it,
+// and its bounds override a resize escape they race with — the escape waits
+// RESTORE_QUIET_MS out. FOLLOW_SETTLE_MS additionally covers the terminal
+// applying the escape and the next poll tick: window changes the follow
+// itself causes must not read as the user taking the size back (see the
+// poll in runHost).
+const RESTORE_QUIET_MS = 200;
+const FOLLOW_SETTLE_MS = 500;
+
+function makeWindowUnmaximizer(): () => boolean {
+  if (!isWindows) return () => false;
+  try {
+    const { dlopen, FFIType } = require('bun:ffi') as typeof import('bun:ffi');
+    const kernel32 = dlopen('kernel32.dll', {
+      GetConsoleWindow: { args: [], returns: FFIType.ptr },
+    }).symbols;
+    const user32 = dlopen('user32.dll', {
+      GetWindow: { args: [FFIType.ptr, FFIType.u32], returns: FFIType.ptr },
+      IsZoomed: { args: [FFIType.ptr], returns: FFIType.i32 },
+      IsIconic: { args: [FFIType.ptr], returns: FFIType.i32 },
+      ShowWindowAsync: { args: [FFIType.ptr, FFIType.i32], returns: FFIType.i32 },
+    }).symbols;
+    return () => {
+      // Resolved per call: tab tear-out re-owns the pseudo window to the
+      // terminal window the tab moved into.
+      const win = user32.GetWindow(kernel32.GetConsoleWindow(), GW_OWNER);
+      if (!win || user32.IsIconic(win) || !user32.IsZoomed(win)) return false;
+      user32.ShowWindowAsync(win, SW_SHOWNOACTIVATE);
+      return true;
+    };
+  } catch {
+    return () => false;
   }
 }
 
@@ -165,9 +216,9 @@ export async function runHost(spec: HostSpec, ctx: HostContext): Promise<never> 
     setTimeout(() => process.exit(typeof msg.code === 'number' ? msg.code : 0), 500);
   });
 
-  // A remote viewer resizing the shared pty is invisible to the window poll
-  // below; the windowed host records it here so typing locally can take the
-  // size back (see the stdin handler).
+  // A remote viewer resizing the shared pty, delivered to the windowed host:
+  // the window is asked to follow the new grid, and the size is recorded so
+  // typing locally can take it back (see the stdin handler).
   let noteRemoteResize = (_cols: number, _rows: number) => {};
 
   if (windowed) {
@@ -178,11 +229,37 @@ export async function runHost(spec: HostSpec, ctx: HostContext): Promise<never> 
     // The pty follows whichever end shaped it last (the tmux-style shared-
     // terminal cost). ptyCols/ptyRows remember the last size it was given
     // from either end, so a keystroke here can tell that a remote viewer
-    // reshaped it and take the size back — "take control back" is typing,
-    // not wiggling the window.
+    // reshaped it and take the size back where the window did not follow.
     let ptyCols = process.stdout.columns;
     let ptyRows = process.stdout.rows;
-    noteRemoteResize = (c, r) => { ptyCols = c; ptyRows = r; };
+    const unmaximize = makeWindowUnmaximizer();
+    // The window follows the pty to the latest remote size, so the local
+    // view renders the session instead of wrapping a phone-shaped screen
+    // inside a desktop-shaped window. XTWINOPS: the terminal owns the
+    // cells→pixels math (Windows Terminal honors it); one that doesn't
+    // implement it ignores the sequence, and typing locally still takes the
+    // size back. Reads ptyCols/ptyRows at fire time, so a resize arriving
+    // inside the restore's quiet period wins regardless of write order.
+    const followRemote = () => process.stdout.write(`\x1b[8;${ptyRows};${ptyCols}t`);
+    let settlingUntil = 0; // while the follow's own window changes land, the poll only re-baselines
+    noteRemoteResize = (c, r) => {
+      if (!Number.isInteger(c) || !Number.isInteger(r)) return; // session.resize drops these too
+      c = clampDim(c);
+      r = clampDim(r);
+      // Viewers re-assert their size on every (re)attach; only an actual
+      // change may reshape the window — a phone on a flaky link must not
+      // keep unmaximizing the desktop.
+      if (c === ptyCols && r === ptyRows) return;
+      ptyCols = c;
+      ptyRows = r;
+      if (unmaximize()) {
+        settlingUntil = Date.now() + RESTORE_QUIET_MS + FOLLOW_SETTLE_MS;
+        setTimeout(followRemote, RESTORE_QUIET_MS);
+      } else {
+        settlingUntil = Date.now() + FOLLOW_SETTLE_MS;
+        followRemote();
+      }
+    };
     const resizeToWindow = (c: number, r: number) => {
       ptyCols = c;
       ptyRows = r;
@@ -216,16 +293,26 @@ export async function runHost(spec: HostSpec, ctx: HostContext): Promise<never> 
     // on its own (display sleep, DPI changes), and only a change the local
     // user could have made may take the pty. While away the remembered size
     // goes stale on purpose — the first poll tick after the user returns
-    // sees the difference and takes the size back.
+    // sees any difference the follow didn't already account for and takes
+    // the size back.
     let cols = process.stdout.columns;
     let rows = process.stdout.rows;
     setInterval(() => {
       const { columns: c, rows: r } = process.stdout;
-      if (locallyPresent() && c && r && (c !== cols || r !== rows)) {
+      if (!c || !r || (c === cols && r === rows)) return;
+      // A change the follow itself made — the restore's transient bounds,
+      // the escape landing — is not the user taking the size back:
+      // re-baseline so it never reads as one later, and leave the pty on
+      // the remote size the follow is delivering.
+      if (Date.now() < settlingUntil) {
         cols = c;
         rows = r;
-        resizeToWindow(c, r);
+        return;
       }
+      if (!locallyPresent()) return;
+      cols = c;
+      rows = r;
+      resizeToWindow(c, r);
     }, 250).unref();
   }
 
