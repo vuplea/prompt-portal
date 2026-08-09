@@ -131,15 +131,18 @@ function requireString(value: unknown, name: string, { optional = false } = {}):
   return value.trim();
 }
 
-function authFailure(result: { status: 401 | 429; retryAfter?: number }, username: string): Response {
+// Neither the realm nor the body names the configured username: the challenge
+// answers anyone who reaches the port, and half the credential is not ours to
+// hand out.
+export function authFailure(result: { status: 401 | 429; retryAfter?: number }): Response {
   if (result.status === 429) {
     return respond(429, `Too many failed attempts. Retry in ${result.retryAfter}s.`, {
       'Retry-After': String(result.retryAfter),
       'Content-Type': 'text/plain',
     });
   }
-  return respond(401, `Authentication required. Sign in as "${username}" with the web-access password.`, {
-    'WWW-Authenticate': `Basic realm="prompt-portal (username: ${username})", charset="UTF-8"`,
+  return respond(401, 'Authentication required.', {
+    'WWW-Authenticate': 'Basic realm="prompt-portal", charset="UTF-8"',
     'Content-Type': 'text/plain',
   });
 }
@@ -357,7 +360,7 @@ export async function runHub(cliArgs: string[]): Promise<'done' | 'serving'> {
       }
 
       const gate = auth.check(req.headers.get('authorization') ?? undefined, clientIp(req));
-      if (!gate.ok) return authFailure(gate, credentials.username);
+      if (!gate.ok) return authFailure(gate);
 
       if (url.pathname.startsWith('/api/')) {
         try {

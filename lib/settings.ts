@@ -56,8 +56,8 @@ export function parseHubCli(argv: string[]): HubCli {
 // it as a user environment variable, which the installed hub task inherits.
 export const WEBACCESS_USERNAME_ENV = 'PROMPTPORTAL_WEBACCESS_USERNAME';
 
-// A Basic credential splits at its first colon and the username is quoted
-// into the WWW-Authenticate realm, so keep it to characters that survive both.
+// A Basic credential splits at its first colon, so a username holding one could
+// never be presented back; the rest is a conservative allowlist.
 const USERNAME_RE = /^[A-Za-z0-9._@-]{1,64}$/;
 
 // Why a username is unusable, phrased to follow its name — or null if it is fine.

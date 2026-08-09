@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 
 import { Auth } from '../lib/auth';
+import { authFailure } from '../server';
 
 const USERNAME = 'ada'; // whatever the hub is configured with
 const PASSWORD = 'correct horse battery staple'; // web access (Basic auth)
@@ -39,6 +40,21 @@ describe('credentials', () => {
     const auth = new Auth(USERNAME, PASSWORD, WORKSTATION_PASSWORD);
     expect(auth.checkPassword(Buffer.from(PASSWORD), '1.2.3.4')).toEqual({ ok: false, status: 401 });
     expect(auth.check(basic(USERNAME, WORKSTATION_PASSWORD), '1.2.3.4')).toEqual({ ok: false, status: 401 });
+  });
+});
+
+describe('challenge', () => {
+  test('gives an unauthenticated caller nothing about the credential', async () => {
+    const res = authFailure({ status: 401 });
+    expect(res.status).toBe(401);
+    expect(res.headers.get('WWW-Authenticate')).toBe('Basic realm="prompt-portal", charset="UTF-8"');
+    expect(await res.text()).not.toContain(USERNAME);
+  });
+
+  test('a lockout says only how long to wait', async () => {
+    const res = authFailure({ status: 429, retryAfter: 42 });
+    expect(res.headers.get('Retry-After')).toBe('42');
+    expect(await res.text()).not.toContain(USERNAME);
   });
 });
 

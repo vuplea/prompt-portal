@@ -34,7 +34,7 @@ describe('usernameProblem', () => {
     expect(usernameProblem('ada.lovelace_1@example-host')).toBeNull();
   });
 
-  test('rejects what a Basic credential or a quoted realm cannot carry', () => {
+  test('rejects what a Basic credential cannot carry, and what the allowlist bars', () => {
     for (const name of ['ada:lovelace', 'ada"lovelace', 'ada lovelace', 'ada\\lovelace', '', 'a'.repeat(65)]) {
       expect(usernameProblem(name)).not.toBeNull();
     }
