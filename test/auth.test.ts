@@ -2,7 +2,7 @@ import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
 
 import { Auth } from '../lib/auth';
 
-const USERNAME = 'ada'; // configured sign-in name, not a fixed one
+const USERNAME = 'ada'; // whatever the hub is configured with
 const PASSWORD = 'correct horse battery staple'; // web access (Basic auth)
 const WORKSTATION_PASSWORD = 'a different workstation secret'; // /session and /launcher
 

@@ -671,6 +671,15 @@ async function update(): Promise<void> {
     throw new CliError('Nothing to update: no prompt-portal launcher or hub is installed on this machine.'
       + ' Run `prompt-portal install` first.');
   }
+  // A hub installed before the sign-in username became configuration has no
+  // variable to start from, and update writes no settings. Say so here, while
+  // the running install is still whole: past this point the executable is
+  // swapped and the hub would only fail to come back up.
+  if (hubInstalled && !getEnvVar(WEBACCESS_USERNAME_ENV, 'User')) {
+    throw new CliError(`The installed hub predates ${WEBACCESS_USERNAME_ENV}, which this version requires.`
+      + ' Choose the name browsers sign in with:'
+      + ' prompt-portal install --install-hub --webaccess-username NAME');
+  }
   console.log('Updating prompt-portal in place (rebuilding the executable)...');
   buildStagedExecutable();
   installStagedExecutable();

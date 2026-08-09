@@ -62,6 +62,7 @@ const USERNAME_RE = /^[A-Za-z0-9._@-]{1,64}$/;
 
 // Why a username is unusable, phrased to follow its name — or null if it is fine.
 export function usernameProblem(value: string): string | null {
+  if (value === 'change-me') return 'is still the .env.example placeholder — pick a name';
   return USERNAME_RE.test(value)
     ? null
     : 'is not a valid username (allowed: letters, digits, _ . @ - ; max 64 chars)';

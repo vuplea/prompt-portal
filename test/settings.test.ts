@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 
 import { CliError } from '../lib/errors';
-import { isWindows, parseHubCli, passwordProblem, resolveHubCredentials } from '../lib/settings';
+import { isWindows, parseHubCli, passwordProblem, resolveHubCredentials, usernameProblem } from '../lib/settings';
 
 describe('parseHubCli', () => {
   test('no arguments means no overrides', () => {
@@ -26,6 +26,22 @@ describe('parseHubCli', () => {
     for (const port of ['0', '65536', 'http', '80.5']) {
       expect(() => parseHubCli(['--port', port])).toThrow(CliError);
     }
+  });
+});
+
+describe('usernameProblem', () => {
+  test('accepts an ordinary name', () => {
+    expect(usernameProblem('ada.lovelace_1@example-host')).toBeNull();
+  });
+
+  test('rejects what a Basic credential or a quoted realm cannot carry', () => {
+    for (const name of ['ada:lovelace', 'ada"lovelace', 'ada lovelace', 'ada\\lovelace', '', 'a'.repeat(65)]) {
+      expect(usernameProblem(name)).not.toBeNull();
+    }
+  });
+
+  test('rejects the .env.example placeholder', () => {
+    expect(usernameProblem('change-me')).toContain('placeholder');
   });
 });
 

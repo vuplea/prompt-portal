@@ -150,8 +150,10 @@ TLS: `tailscale serve --bg 27180` (compose; bare hub: 8080), then use
 ## Security notes
 
 There are two secrets: `PROMPTPORTAL_WEBACCESS_PASSWORD` signs browsers in
-(Basic auth, under `PROMPTPORTAL_WEBACCESS_USERNAME`) and grants a shell on
-every workstation; `PROMPTPORTAL_WORKSTATION_PASSWORD` registers workstation
+(Basic auth, under `PROMPTPORTAL_WEBACCESS_USERNAME` — the sign-in prompt
+names it to anyone who reaches the port, so pick a handle rather than an
+address) and grants a shell on every workstation;
+`PROMPTPORTAL_WORKSTATION_PASSWORD` registers workstation
 sessions and launchers, and holding it lets an attacker impersonate a
 workstation — make both long, random, and different. The hub itself speaks
 plain HTTP, and Basic auth resends the web-access password with every
