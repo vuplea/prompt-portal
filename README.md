@@ -52,12 +52,12 @@ Everything below runs on [Bun](https://bun.sh) >= 1.3.14; `bunx` comes with it.
 ## Windows workstation
 
 ```powershell
-bunx prompt-portal install --install-hub
+bunx prompt-portal install --install-hub --webaccess-username you
 ```
 
-Everything on one machine, no separate server. It asks for one password —
-the one you'll sign in with from the browser — then sets up the hub and the
-workstation to start at logon and adds a **prompt-portal profile** to
+Everything on one machine, no separate server. That username is what you'll
+sign in with from the browser; it asks for the matching password, then sets
+up the hub and the workstation to start at logon and adds a **prompt-portal profile** to
 Windows Terminal that opens a connected session in a tab. Publish the hub
 with e.g. `tailscale serve --bg 8080` and open the resulting URL on your
 phone. Re-run any time to change settings; it is idempotent.
@@ -109,7 +109,7 @@ The launcher and every session host append to a rotating log under
 Docker (recommended for a server — includes a `server` workstation):
 
 ```sh
-cp .env.example .env   # set the two passwords
+cp .env.example .env   # set the sign-in username and the two passwords
 docker compose up -d --build
 ```
 
@@ -123,13 +123,15 @@ volume at each start, so auth, repos, and git config survive redeploys.
 Anywhere else:
 
 ```sh
+PROMPTPORTAL_WEBACCESS_USERNAME='your-name' \
 PROMPTPORTAL_WEBACCESS_PASSWORD='a-long-random-string' \
 PROMPTPORTAL_WORKSTATION_PASSWORD='another-long-random-string' bunx prompt-portal hub
 ```
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `PROMPTPORTAL_WEBACCESS_PASSWORD` | required | Browsers sign in with it (username is always `promptportal`) |
+| `PROMPTPORTAL_WEBACCESS_USERNAME` | required | The username browsers sign in with |
+| `PROMPTPORTAL_WEBACCESS_PASSWORD` | required | Browsers sign in with it |
 | `PROMPTPORTAL_WORKSTATION_PASSWORD` | required | Workstations register with it |
 | `PROMPTPORTAL_PORT` / `PROMPTPORTAL_HOST` | `8080` / `127.0.0.1` | Listen port / address; loopback by default — open with `PROMPTPORTAL_HOST=0.0.0.0` only behind TLS |
 | `PROMPTPORTAL_DATA` | `./data` | Where profiles and quick commands persist |
@@ -148,8 +150,8 @@ TLS: `tailscale serve --bg 27180` (compose; bare hub: 8080), then use
 ## Security notes
 
 There are two secrets: `PROMPTPORTAL_WEBACCESS_PASSWORD` signs browsers in
-(Basic auth, username fixed to `promptportal`) and grants a shell on every
-workstation; `PROMPTPORTAL_WORKSTATION_PASSWORD` registers workstation
+(Basic auth, under `PROMPTPORTAL_WEBACCESS_USERNAME`) and grants a shell on
+every workstation; `PROMPTPORTAL_WORKSTATION_PASSWORD` registers workstation
 sessions and launchers, and holding it lets an attacker impersonate a
 workstation — make both long, random, and different. The hub itself speaks
 plain HTTP, and Basic auth resends the web-access password with every

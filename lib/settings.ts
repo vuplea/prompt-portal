@@ -49,7 +49,23 @@ export function parseHubCli(argv: string[]): HubCli {
   return cli;
 }
 
-// ------------------------------------------------------------- passwords
+// ------------------------------------------------------------ credentials
+
+// The Basic-auth username browsers sign in with. Not a secret, so it lives in
+// the environment alone — no Credential Manager entry; the installer persists
+// it as a user environment variable, which the installed hub task inherits.
+export const WEBACCESS_USERNAME_ENV = 'PROMPTPORTAL_WEBACCESS_USERNAME';
+
+// A Basic credential splits at its first colon and the username is quoted
+// into the WWW-Authenticate realm, so keep it to characters that survive both.
+const USERNAME_RE = /^[A-Za-z0-9._@-]{1,64}$/;
+
+// Why a username is unusable, phrased to follow its name — or null if it is fine.
+export function usernameProblem(value: string): string | null {
+  return USERNAME_RE.test(value)
+    ? null
+    : 'is not a valid username (allowed: letters, digits, _ . @ - ; max 64 chars)';
+}
 
 // The two secrets the hub gates on (lib/auth.ts). Each comes from its
 // environment variable, or — on Windows, where the hub can run as an
@@ -90,11 +106,20 @@ export function passwordProblem(value: string): string | null {
   return null;
 }
 
-// Resolve and validate both passwords. Problems come back as messages rather
-// than a throw so startup can report every misconfiguration at once.
-export function resolveHubPasswords(): { webaccess: string; workstation: string; problems: string[] } {
-  const resolved = { webaccess: '', workstation: '' };
+// Resolve and validate the sign-in username and both passwords. Problems come
+// back as messages rather than a throw so startup can report every
+// misconfiguration at once.
+export function resolveHubCredentials(): { username: string; webaccess: string; workstation: string; problems: string[] } {
+  const resolved = { username: '', webaccess: '', workstation: '' };
   const problems: string[] = [];
+  const username = process.env[WEBACCESS_USERNAME_ENV] ?? '';
+  if (!username) {
+    problems.push(`Missing ${WEBACCESS_USERNAME_ENV} — set the environment variable (browsers sign in with it)`);
+  } else {
+    const problem = usernameProblem(username);
+    if (problem) problems.push(`${WEBACCESS_USERNAME_ENV} ${problem}`);
+    else resolved.username = username;
+  }
   for (const cred of HUB_PASSWORDS) {
     const value = process.env[cred.envVar] || (isWindows ? readCredential(cred.target) ?? '' : '');
     if (!value) {

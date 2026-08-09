@@ -5,7 +5,7 @@ import { Store } from './lib/store';
 import { Directory, type PtSocket, type WsData } from './lib/directory';
 import { ClientError, CliError } from './lib/errors';
 import { BROWSER_PROTOCOL, LAUNCHER_PROTOCOL, MAX_FIELD_CHARS, NODE_NAME_RE, SESSION_PROTOCOL, parse, send } from './lib/protocol';
-import { HUB_USAGE, parseHubCli, resolveHubPasswords, setHubPasswords } from './lib/settings';
+import { HUB_USAGE, parseHubCli, resolveHubCredentials, setHubPasswords } from './lib/settings';
 
 // Static assets, imported as files: under `bun server.ts` each import is a
 // path on disk; under `bun build --compile` the file is embedded, so the hub
@@ -131,15 +131,15 @@ function requireString(value: unknown, name: string, { optional = false } = {}):
   return value.trim();
 }
 
-function authFailure(result: { status: 401 | 429; retryAfter?: number }): Response {
+function authFailure(result: { status: 401 | 429; retryAfter?: number }, username: string): Response {
   if (result.status === 429) {
     return respond(429, `Too many failed attempts. Retry in ${result.retryAfter}s.`, {
       'Retry-After': String(result.retryAfter),
       'Content-Type': 'text/plain',
     });
   }
-  return respond(401, 'Authentication required. Sign in as "promptportal" with the web-access password.', {
-    'WWW-Authenticate': 'Basic realm="prompt-portal (username: promptportal)", charset="UTF-8"',
+  return respond(401, `Authentication required. Sign in as "${username}" with the web-access password.`, {
+    'WWW-Authenticate': `Basic realm="prompt-portal (username: ${username})", charset="UTF-8"`,
     'Content-Type': 'text/plain',
   });
 }
@@ -176,14 +176,14 @@ export async function runHub(cliArgs: string[]): Promise<'done' | 'serving'> {
   const TRUST_PROXY = ['1', 'true'].includes(process.env.PROMPTPORTAL_TRUST_PROXY ?? '');
 
   // The two secrets: browsers present the web-access password via Basic auth
-  // (username "promptportal"); workstation session and launcher sockets present
-  // the workstation password. See lib/auth.ts.
-  const passwords = resolveHubPasswords();
-  if (passwords.problems.length > 0) {
-    throw new CliError(passwords.problems.join('\n'));
+  // (under the configured username); workstation session and launcher sockets
+  // present the workstation password. See lib/auth.ts.
+  const credentials = resolveHubCredentials();
+  if (credentials.problems.length > 0) {
+    throw new CliError(credentials.problems.join('\n'));
   }
 
-  const auth = new Auth(passwords.webaccess, passwords.workstation);
+  const auth = new Auth(credentials.username, credentials.webaccess, credentials.workstation);
   const store = new Store(DATA_DIR);
   const directory = new Directory();
 
@@ -357,7 +357,7 @@ export async function runHub(cliArgs: string[]): Promise<'done' | 'serving'> {
       }
 
       const gate = auth.check(req.headers.get('authorization') ?? undefined, clientIp(req));
-      if (!gate.ok) return authFailure(gate);
+      if (!gate.ok) return authFailure(gate, credentials.username);
 
       if (url.pathname.startsWith('/api/')) {
         try {

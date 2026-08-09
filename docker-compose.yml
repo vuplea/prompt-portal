@@ -15,8 +15,8 @@ services:
     ports:
       - "127.0.0.1:27180:8080"
     environment:
-      # The two secrets: browser sign-in (username "promptportal") and
-      # workstation registration (see .env.example).
+      # Browser sign-in and the workstation-registration secret (see .env.example).
+      PROMPTPORTAL_WEBACCESS_USERNAME: ${PROMPTPORTAL_WEBACCESS_USERNAME:?set PROMPTPORTAL_WEBACCESS_USERNAME in the environment or .env}
       PROMPTPORTAL_WEBACCESS_PASSWORD: ${PROMPTPORTAL_WEBACCESS_PASSWORD:?set PROMPTPORTAL_WEBACCESS_PASSWORD in the environment or .env}
       PROMPTPORTAL_WORKSTATION_PASSWORD: ${PROMPTPORTAL_WORKSTATION_PASSWORD:?set PROMPTPORTAL_WORKSTATION_PASSWORD in the environment or .env}
       PROMPTPORTAL_TRUST_PROXY: ${PROMPTPORTAL_TRUST_PROXY:-}

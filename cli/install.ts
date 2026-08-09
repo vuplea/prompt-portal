@@ -6,7 +6,8 @@ import { deleteCredential, readCredential, writeCredential } from '../lib/creden
 import { NODE_NAME_RE } from '../lib/protocol';
 import { promptHidden } from '../lib/secret';
 import {
-  HUB_CREDENTIAL_TARGETS, HUB_WEBACCESS_TARGET, HUB_WORKSTATION_TARGET, passwordProblem,
+  HUB_CREDENTIAL_TARGETS, HUB_WEBACCESS_TARGET, HUB_WORKSTATION_TARGET, WEBACCESS_USERNAME_ENV,
+  passwordProblem, usernameProblem,
 } from '../lib/settings';
 import { CliError, CREDENTIAL_TARGET, isCompiled, isWindows, resolveNodeName } from './config';
 import { normalizeHubUrl } from './link';
@@ -41,12 +42,12 @@ const LAUNCHER_TASK = 'prompt-portal-launcher';
 const HUB_TASK = 'prompt-portal-hub';
 const EXE_BASE = 'prompt-portal';
 // User environment variables an install persists (and uninstall removes).
-const USER_ENV_VARS = ['PROMPTPORTAL_HUB_URL', 'PROMPTPORTAL_NODE_NAME'];
+const USER_ENV_VARS = ['PROMPTPORTAL_HUB_URL', 'PROMPTPORTAL_NODE_NAME', WEBACCESS_USERNAME_ENV];
 
 const MIN_BUN = [1, 3, 14] as const;
 
 const USAGE = 'prompt-portal install [--hub-url URL] [--node-name NAME] [--password PW]'
-  + ' [--install-hub] [--hub-port N] [--webaccess-password PW]'
+  + ' [--install-hub] [--hub-port N] [--webaccess-username NAME] [--webaccess-password PW]'
   + ' | prompt-portal update | prompt-portal uninstall';
 
 interface InstallCli {
@@ -55,6 +56,7 @@ interface InstallCli {
   password?: string;
   installHub: boolean;
   hubPort: number;
+  webaccessUsername?: string;
   webaccessPassword?: string;
 }
 
@@ -420,6 +422,7 @@ function parseInstallCli(argv: string[]): InstallCli {
         cli.hubPort = port;
         break;
       }
+      case '--webaccess-username': cli.webaccessUsername = value(); break;
       case '--webaccess-password': cli.webaccessPassword = value(); break;
       default: throw new CliError(`unknown argument "${flag}" — usage: ${USAGE}`);
     }
@@ -442,8 +445,8 @@ async function install(cli: InstallCli): Promise<void> {
   // normalizes at use. A malformed --hub-url must fail here, before anything
   // is stored, stopped, or swapped.
   normalizeHubUrl(cli.hubUrl);
-  if (cli.webaccessPassword && !cli.installHub) {
-    throw new CliError('--webaccess-password configures the hub; it needs --install-hub');
+  if ((cli.webaccessPassword || cli.webaccessUsername) && !cli.installHub) {
+    throw new CliError('--webaccess-username and --webaccess-password configure the hub; they need --install-hub');
   }
   // No --node-name: keep a configured PROMPTPORTAL_NODE_NAME (a re-run must
   // be idempotent), else derive from the hostname.
@@ -470,7 +473,19 @@ async function install(cli: InstallCli): Promise<void> {
   // Secrets are collected before anything stops or swaps, so a cancelled
   // prompt leaves the machine exactly as it was.
   let webaccess: string | null = null;
+  let webaccessUsername = '';
   if (cli.installHub) {
+    // The username is not a secret, so it rides a user environment variable
+    // rather than Credential Manager; a re-run without the flag keeps the one
+    // the last install stored (read from the registry, since a variable set
+    // there does not reach this already-running shell).
+    webaccessUsername = cli.webaccessUsername || getEnvVar(WEBACCESS_USERNAME_ENV, 'User');
+    if (!webaccessUsername) {
+      throw new CliError('--webaccess-username is required with --install-hub (browsers sign in with it)');
+    }
+    const nameProblem = usernameProblem(webaccessUsername);
+    if (nameProblem) throw new CliError(`the web-access username ${nameProblem}`);
+
     webaccess = await collectSecret(cli.webaccessPassword,
       'Web-access password (browsers sign in with it)',
       readCredential(HUB_WEBACCESS_TARGET) !== null, 'web-access');
@@ -550,6 +565,10 @@ async function install(cli: InstallCli): Promise<void> {
     // --host, so a stray user-level PROMPTPORTAL_HOST variable can never flip
     // this headless plain-HTTP hub onto the network.
     fs.mkdirSync(hubDataDir(), { recursive: true });
+    // The hub subcommand takes no username flag, so the variable must be in
+    // the user environment before the task starts — the hub refuses to run
+    // without it.
+    setUserEnvVar(WEBACCESS_USERNAME_ENV, webaccessUsername);
     const hubCommand = `"${exePath()}" hub --host 127.0.0.1 --port ${cli.hubPort} --data "${hubDataDir()}"`;
     registerHeadlessLogonTask(HUB_TASK, hubCommand, 'prompt-portal hub');
     startTask(HUB_TASK);

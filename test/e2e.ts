@@ -16,11 +16,12 @@ import { BROWSER_PROTOCOL } from '../lib/protocol';
 const REPO = path.resolve(import.meta.dir, '..');
 const PORT = 18000 + (process.pid % 1000);
 const BASE = `http://127.0.0.1:${PORT}`;
+const USER = 'prompt-portal-e2e'; // web access sign-in name
 const PASS = 'prompt-portal-e2e-not-a-real-secret'; // web access
 const NODE_PASS = 'prompt-portal-e2e-workstation-secret'; // workstation registration
 const NODE = 'e2e';
 const CWD = os.tmpdir();
-const AUTH = 'Basic ' + Buffer.from(`promptportal:${PASS}`).toString('base64');
+const AUTH = 'Basic ' + Buffer.from(`${USER}:${PASS}`).toString('base64');
 
 const children: Bun.Subprocess[] = [];
 let dataDir = '';
@@ -122,7 +123,8 @@ dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prompt-portal-e2e-'));
 // Through the `hub` subcommand rather than server.ts directly, so the e2e
 // also proves the path `bunx prompt-portal hub` takes.
 spawn('hub', ['cli/main.ts', 'hub'], {
-  PROMPTPORTAL_PORT: String(PORT), PROMPTPORTAL_HOST: '127.0.0.1', PROMPTPORTAL_WEBACCESS_PASSWORD: PASS,
+  PROMPTPORTAL_PORT: String(PORT), PROMPTPORTAL_HOST: '127.0.0.1',
+  PROMPTPORTAL_WEBACCESS_USERNAME: USER, PROMPTPORTAL_WEBACCESS_PASSWORD: PASS,
   PROMPTPORTAL_WORKSTATION_PASSWORD: NODE_PASS, PROMPTPORTAL_DATA: dataDir,
 });
 await until('hub up', 10000, async () => (await fetch(BASE, { headers: { Authorization: AUTH } })).ok);

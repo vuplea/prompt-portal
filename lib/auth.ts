@@ -1,7 +1,5 @@
 import crypto from 'node:crypto';
 
-import { BASIC_USERNAME } from './protocol';
-
 // Failures allowed before lockouts begin; after that each failure doubles the
 // lockout, starting at BASE_LOCK_MS and capped at MAX_LOCK_MS.
 const FREE_ATTEMPTS = 5;
@@ -54,8 +52,8 @@ export class Auth {
   private attempts = new Map<string, AttemptRecord>(); // channel:bucket -> record
   private tokens = new Map<string, number>(); // token -> expiry (for WebSocket upgrades)
 
-  constructor(webaccessPassword: string, workstationPassword: string) {
-    this.userDigest = digest(BASIC_USERNAME);
+  constructor(username: string, webaccessPassword: string, workstationPassword: string) {
+    this.userDigest = digest(username);
     this.webPassDigest = digest(webaccessPassword);
     this.workstationPassDigest = digest(workstationPassword);
     setInterval(() => this.prune(), 60 * 1000).unref();

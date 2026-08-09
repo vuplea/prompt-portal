@@ -46,17 +46,13 @@
 //   (the WS-level pong each auto-sends is invisible to its own code).
 
 // These values are the wire protocol: a hub and a workstation must present
-// them byte-identically, and browsers hold Basic-auth logins under the
-// username. They deliberately keep the old single-token spelling — renaming
-// them to match the prompt-portal command would break every deployed peer
-// and saved login for zero functional gain. (public/app.js carries its own
-// literal BROWSER_PROTOCOL; it cannot import this.)
+// them byte-identically. They deliberately keep the old single-token
+// spelling — renaming them to match the prompt-portal command would break
+// every deployed peer for zero functional gain. (public/app.js carries its
+// own literal BROWSER_PROTOCOL; it cannot import this.)
 export const BROWSER_PROTOCOL = 'promptportal';
 export const SESSION_PROTOCOL = 'promptportal-session';
 export const LAUNCHER_PROTOCOL = 'promptportal-launcher';
-
-// The fixed Basic-auth username; the web-access password is the real secret.
-export const BASIC_USERNAME = 'promptportal';
 
 // A workstation's name: what `prompt-portal` validates PROMPTPORTAL_NODE_NAME against, sends
 // as the /launcher?name= param, and the hub re-validates on upgrade. Both ends
