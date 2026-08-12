@@ -77,6 +77,16 @@ RUN curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh \
 ENV PATH="${PATH}:/usr/local/share/dotnet-tools"
 RUN dotnet tool install ilspycmd --tool-path /usr/local/share/dotnet-tools
 
+# OS libraries for the Chromium that the Playwright MCP plugin drives. Only
+# the libraries bake in (apt needs root, which sessions don't have); the
+# browser itself is a per-user download onto the home volume on first use.
+RUN npx -y playwright install-deps chromium \
+    && rm -rf /var/lib/apt/lists/* /root/.npm
+
+# Steer the plugin off its Google Chrome default, which isn't in the image
+# and needs root to install; playwright-managed Chromium installs unprivileged.
+ENV PLAYWRIGHT_MCP_BROWSER=chromium
+
 COPY --from=prompt-portal-build /out/prompt-portal /usr/local/bin/prompt-portal
 COPY workstation-entrypoint.sh /usr/local/bin/workstation-entrypoint.sh
 RUN chmod +x /usr/local/bin/workstation-entrypoint.sh

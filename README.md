@@ -117,7 +117,8 @@ The compose deployment runs the **hub** (UI + broker, port 27180 on
 loopback, data on the `hub-data` volume) and a **workstation** container
 registered as `server`, so out of the box you get terminals on the server
 itself. The workstation image bundles Node, .NET 10, Python 3 + uv, `gh`,
-`tmux`, `ripgrep`, `jq`; Claude Code and Codex install onto the `home`
+`tmux`, `ripgrep`, `jq`, and headless-Chromium libraries for the Playwright
+MCP plugin; Claude Code and Codex install onto the `home`
 volume at each start, so auth, repos, and git config survive redeploys.
 
 Anywhere else:
