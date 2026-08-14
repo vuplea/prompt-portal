@@ -177,6 +177,13 @@ export async function runHub(cliArgs: string[]): Promise<'done' | 'serving'> {
   const HOST = cli.host || process.env.PROMPTPORTAL_HOST || '127.0.0.1';
   const DATA_DIR = cli.data || process.env.PROMPTPORTAL_DATA || path.join(process.cwd(), 'data');
   const TRUST_PROXY = ['1', 'true'].includes(process.env.PROMPTPORTAL_TRUST_PROXY ?? '');
+  // Comma-separated Host allowlist (loopback always passes). When set, requests
+  // and upgrades for any other Host get 421 — shuts out DNS rebinding.
+  const ALLOWED_HOSTS = (process.env.PROMPTPORTAL_ALLOWED_HOSTS ?? '')
+    .split(',')
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean);
+  const LOOPBACK_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
   // The two secrets: browsers present the web-access password via Basic auth
   // (under the configured username); workstation session and launcher sockets
@@ -353,6 +360,14 @@ export async function runHub(cliArgs: string[]): Promise<'done' | 'serving'> {
         url = new URL(req.url);
       } catch {
         return respond(400, 'Bad request.', { 'Content-Type': 'text/plain' });
+      }
+
+      if (ALLOWED_HOSTS.length > 0) {
+        const host = (req.headers.get('host') ?? '').toLowerCase();
+        if (!LOOPBACK_HOST.test(host) && !ALLOWED_HOSTS.includes(host)
+          && !ALLOWED_HOSTS.includes(host.replace(/:\d+$/, ''))) {
+          return respond(421, `Host ${host} not in PROMPTPORTAL_ALLOWED_HOSTS.`, { 'Content-Type': 'text/plain' });
+        }
       }
 
       if (req.headers.get('upgrade')?.toLowerCase() === 'websocket') {

@@ -20,6 +20,7 @@ services:
       PROMPTPORTAL_WEBACCESS_PASSWORD: ${PROMPTPORTAL_WEBACCESS_PASSWORD:?set PROMPTPORTAL_WEBACCESS_PASSWORD in the environment or .env}
       PROMPTPORTAL_WORKSTATION_PASSWORD: ${PROMPTPORTAL_WORKSTATION_PASSWORD:?set PROMPTPORTAL_WORKSTATION_PASSWORD in the environment or .env}
       PROMPTPORTAL_TRUST_PROXY: ${PROMPTPORTAL_TRUST_PROXY:-}
+      PROMPTPORTAL_ALLOWED_HOSTS: ${PROMPTPORTAL_ALLOWED_HOSTS:-}
     # The hub brokers sockets and spawns nothing; keep it that way.
     security_opt:
       - no-new-privileges:true

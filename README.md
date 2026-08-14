@@ -138,6 +138,7 @@ PROMPTPORTAL_WORKSTATION_PASSWORD='another-long-random-string' bunx prompt-porta
 | `PROMPTPORTAL_DATA` | `./data` | Where profiles and quick commands persist |
 | `PROMPTPORTAL_NODE_NAME` | `server` | The compose workstation's name in the UI |
 | `PROMPTPORTAL_TRUST_PROXY` | unset | Set to `1` when a reverse proxy you control is the only way in (see Security notes) |
+| `PROMPTPORTAL_ALLOWED_HOSTS` | unset | Comma-separated Host allowlist (loopback always passes); other hosts get 421 — shuts out DNS rebinding. Compose: also list `hub` |
 
 The flags `--port N`, `--host ADDR`, and `--data DIR` override these. The hub
 exposes three WebSocket paths on one port: `/ws` (browser, token auth),
