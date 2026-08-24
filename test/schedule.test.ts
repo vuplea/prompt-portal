@@ -4,8 +4,9 @@ import { fireKeys, InputScheduler, MAX_SCHEDULES, MAX_SCHEDULE_DELAY_MS } from '
 import { MAX_FIELD_CHARS } from '../lib/protocol';
 
 // Fast clocks: tick every few ms, keystrokes shortly apart, so firing is
-// observable without real waits. The defaults keep the production invariant
-// that a fire sequence (up to 2 x keyDelayMs) fits inside one tick.
+// observable without real waits. A fire is serialized by the scheduler's
+// `firing` guard, not by fitting inside one tick, so a marker fire spanning
+// several keyDelays (as one test below deliberately does) stays safe.
 function makeScheduler(tickMs = 15, keyDelayMs = 5) {
   const writes: string[] = [];
   let changes = 0;

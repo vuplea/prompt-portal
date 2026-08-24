@@ -105,6 +105,7 @@ export class SessionConn {
     else if (msg.t === 'sched' && typeof msg.d === 'string' && typeof msg.delay === 'number') {
       const frame: Msg = { t: 'sched', d: msg.d, delay: msg.delay };
       if (msg.esc === true) frame.esc = true;
+      if (msg.dbl === true) frame.dbl = true;
       sendBounded(this.ws, frame);
     } else if (msg.t === 'unsched' && typeof msg.id === 'string') {
       sendBounded(this.ws, { t: 'unsched', id: msg.id });

@@ -35,7 +35,9 @@ const KEY_DELAY_MS = 300;
 // then types `1` and submits it — driving a picker no lone trailing Enter
 // could reach. A real newline is no use here: the field cannot hold one, and a
 // paste-detecting composer (claude) reads it as a soft line break, not a
-// submit.
+// submit. Every `\n` is taken as the marker, so scheduled text cannot carry a
+// literal backslash-n — an accepted loss for this single-line field, where
+// that is vanishingly rare.
 export const ENTER_MARKER = '\\n';
 
 // The keystrokes one schedule fires, in order — each written a keyDelayMs after
@@ -112,21 +114,28 @@ export class InputScheduler {
   // another's keystrokes would garble both. A fire can outlast a tick now — an
   // ENTER_MARKER splits the text into several spaced submits — so a `firing`
   // guard serializes them, in place of the old "the whole sequence fits in one
-  // tick" spacing. It clears one keyDelay past the last keystroke, leaving even
-  // the final Enter spaced from whatever fires next.
+  // tick" spacing. The keystrokes are chained, each written a keyDelayMs after
+  // the previous one actually ran (not on a fixed offset from the start): a
+  // stalled event loop then cannot bunch them into a burst that a paste
+  // detector reads as one blob, which would defeat the spacing a CR needs to
+  // submit. firing clears a keyDelay past the last write, spacing even the
+  // final Enter from whatever fires next.
   private tick(): void {
     if (this.firing) return;
     const due = this.list()[0];
     if (!due || due.at > Date.now()) return;
     this.pending.delete(due.id);
-    console.log(`scheduled input firing: ${JSON.stringify(due.d)}${due.esc ? ' (Esc first)' : ''}`);
+    console.log(`scheduled input firing: ${JSON.stringify(due.d)}`
+      + `${due.esc ? ' (Esc first)' : ''}${due.dbl ? ' (double Enter)' : ''}`);
     const keys = fireKeys(due);
     this.firing = true;
-    this.write(keys[0]!);
-    for (let i = 1; i < keys.length; i++) {
-      setTimeout(() => this.write(keys[i]!), i * this.keyDelayMs);
-    }
-    setTimeout(() => { this.firing = false; }, keys.length * this.keyDelayMs);
+    let i = 0;
+    const step = () => {
+      this.write(keys[i]!);
+      i += 1;
+      setTimeout(i < keys.length ? step : () => { this.firing = false; }, this.keyDelayMs);
+    };
+    step();
     this.arm();
     this.onChange();
   }

@@ -107,11 +107,13 @@ describe('watchers', () => {
     conn.attachBrowser(a.socket as any);
     conn.attachBrowser(b.socket as any);
 
-    // Management flows to the host — the esc flag only as a literal true —
-    // and malformed frames do not.
+    // Management flows to the host — the esc and dbl flags only as a literal
+    // true — and malformed frames do not.
     conn.handleBrowserMessage({ t: 'sched', d: 'go', delay: 60_000 });
     conn.handleBrowserMessage({ t: 'sched', d: 'esc', delay: 60_000, esc: true });
     conn.handleBrowserMessage({ t: 'sched', d: 'junk esc', delay: 60_000, esc: 'yes' as any });
+    conn.handleBrowserMessage({ t: 'sched', d: 'dbl', delay: 60_000, dbl: true });
+    conn.handleBrowserMessage({ t: 'sched', d: 'junk dbl', delay: 60_000, dbl: 'yes' as any });
     conn.handleBrowserMessage({ t: 'sched', d: 'no delay' });
     conn.handleBrowserMessage({ t: 'unsched', id: 'sid' });
     conn.handleBrowserMessage({ t: 'unsched' });
@@ -119,6 +121,8 @@ describe('watchers', () => {
       { t: 'sched', d: 'go', delay: 60_000 },
       { t: 'sched', d: 'esc', delay: 60_000, esc: true },
       { t: 'sched', d: 'junk esc', delay: 60_000 },
+      { t: 'sched', d: 'dbl', delay: 60_000, dbl: true },
+      { t: 'sched', d: 'junk dbl', delay: 60_000 },
     ]);
     expect(host.filter((f) => f.t === 'unsched')).toEqual([{ t: 'unsched', id: 'sid' }]);
 
