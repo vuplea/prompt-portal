@@ -16,8 +16,11 @@
 //                                             attach and after every change
 //       client -> server : {t:'i', d}         input (keystrokes/paste)
 //                          {t:'r', c, r}      resize to c cols x r rows
-//                          {t:'sched', d, delay[, esc]} type d (then Enter) in
-//                                             delay ms; esc: press Esc first
+//                          {t:'sched', d, delay[, esc, dbl]} type d (then
+//                                             Enter) in delay ms — a "\n" in d
+//                                             presses Enter mid-text; esc: Esc
+//                                             first; dbl: Enter twice to clear
+//                                             a disclaimer
 //                          {t:'unsched', id}  cancel a pending scheduled input
 //
 //   SESSION_PROTOCOL   session host (`prompt-portal`) -> hub, one outbound socket per
@@ -31,7 +34,7 @@
 //       hub -> host : {t:'watch', client}      a browser attached: replay to it
 //                     {t:'unwatch'}            a browser left
 //                     {t:'i', d} {t:'r', c, r} input and resize
-//                     {t:'sched', d, delay[, esc]} {t:'unsched', id} scheduled input
+//                     {t:'sched', d, delay[, esc, dbl]} {t:'unsched', id} scheduled input
 //                     {t:'kill'}               close the session and exit
 //
 //   LAUNCHER_PROTOCOL  workstation launcher (`prompt-portal launcher`) -> hub, one
@@ -85,14 +88,17 @@ export interface SessionInfo {
 }
 
 // One pending scheduled input on a session: at `at` the host types `d` into
-// the pty, then Enter. Schedules live in the session host — the one process
-// whose lifetime is exactly the session's — so they survive hub restarts and
-// link drops, and die with the session (see cli/schedule.ts).
+// the pty, then Enter. A "\n" marker in `d` presses Enter mid-text too, and
+// `dbl` doubles the trailing Enter to clear a disclaimer the first submit can
+// raise. Schedules live in the session host — the one process whose lifetime
+// is exactly the session's — so they survive hub restarts and link drops, and
+// die with the session (see cli/schedule.ts).
 export interface ScheduledInput {
   id: string;
-  d: string; // the text to type
+  d: string; // the text to type; a "\n" in it presses Enter mid-text
   at: number; // fire time, epoch ms on the host's clock
   esc?: boolean; // press Esc first — dismisses a dialog parked over the input
+  dbl?: boolean; // send the trailing Enter twice — the second clears a disclaimer the first can raise
 }
 
 export interface Msg {
@@ -110,6 +116,7 @@ export interface Msg {
   session?: SessionInfo;
   delay?: number;
   esc?: boolean;
+  dbl?: boolean;
   scheds?: ScheduledInput[];
 }
 

@@ -1,7 +1,9 @@
 import { MAX_FIELD_CHARS, type ScheduledInput } from '../lib/protocol';
 
 // Scheduled inputs: at a chosen wall-clock time, type text into the pty as if
-// at the keyboard, then press Enter. Owned by the session host — the one
+// at the keyboard, then press Enter. An ENTER_MARKER in the text presses Enter
+// mid-way too, so one schedule can drive a multi-step prompt — submit a
+// command, then answer what it opens. Owned by the session host — the one
 // process whose lifetime is exactly the session's — so schedules survive hub
 // restarts and link drops, need no link at all to fire, and die with the
 // session.
@@ -27,9 +29,36 @@ const TICK_MS = 1000;
 // separates the optional leading Esc from the text.
 const KEY_DELAY_MS = 300;
 
+// Press Enter mid-text: this two-character marker (a literal backslash-n —
+// what a phone types into the single-line schedule field) fires an Enter right
+// where it sits, spaced like every other key. `/model\n1` submits `/model`,
+// then types `1` and submits it — driving a picker no lone trailing Enter
+// could reach. A real newline is no use here: the field cannot hold one, and a
+// paste-detecting composer (claude) reads it as a soft line break, not a
+// submit.
+export const ENTER_MARKER = '\\n';
+
+// The keystrokes one schedule fires, in order — each written a keyDelayMs after
+// the last (see tick), so every Enter lands spaced from its neighbours on both
+// sides. A trailing Enter is always present; each ENTER_MARKER adds an earlier
+// one, and `dbl` a second trailing one — the spacing lets it clear a disclaimer
+// the first submit can raise (switching model warns about context size). An
+// empty piece — a marker at an edge, or two in a row — contributes just its
+// Enter.
+export function fireKeys(sched: Pick<ScheduledInput, 'd' | 'esc' | 'dbl'>): string[] {
+  const keys: string[] = sched.esc ? ['\x1b'] : [];
+  for (const piece of sched.d.split(ENTER_MARKER)) {
+    if (piece) keys.push(piece);
+    keys.push('\r');
+  }
+  if (sched.dbl) keys.push('\r');
+  return keys;
+}
+
 export class InputScheduler {
   private pending = new Map<string, ScheduledInput>();
   private ticker: ReturnType<typeof setInterval> | null = null;
+  private firing = false;
 
   // write receives each keystroke of the fire sequence; onChange fires after
   // every mutation — an add, a cancel, or a schedule firing.
@@ -49,14 +78,17 @@ export class InputScheduler {
   // usage-limit menu, whose focused default the trailing Enter would
   // otherwise blindly confirm). Per schedule, not always: in a plain
   // readline shell a lone Esc opens a meta- sequence that would eat the
-  // first typed character.
-  add(text: unknown, delayMs: unknown, esc?: unknown): boolean {
+  // first typed character. dbl doubles the trailing Enter — the second clears
+  // a disclaimer the first submit can raise (switching model warns about
+  // context size); the UI ticks it by default.
+  add(text: unknown, delayMs: unknown, esc?: unknown, dbl?: unknown): boolean {
     if (typeof text !== 'string' || text.length === 0 || text.length > MAX_FIELD_CHARS) return false;
     if (typeof delayMs !== 'number' || !Number.isFinite(delayMs)
       || delayMs <= 0 || delayMs > MAX_SCHEDULE_DELAY_MS) return false;
     if (this.pending.size >= MAX_SCHEDULES) return false;
     const sched: ScheduledInput = { id: crypto.randomUUID(), d: text, at: Date.now() + delayMs };
     if (esc === true) sched.esc = true;
+    if (dbl === true) sched.dbl = true;
     this.pending.set(sched.id, sched);
     // JSON.stringify: the text comes from the phone via the hub — control
     // characters must not reach the log raw.
@@ -76,20 +108,25 @@ export class InputScheduler {
     this.onChange();
   }
 
-  // One fire per tick, even with several schedules due: a second sequence
-  // started between one's text and its Enter would garble both. The whole
-  // sequence spans at most 2 x keyDelayMs — inside one tick — so the next
-  // tick picks up the next due schedule with the previous one fully typed.
+  // One fire at a time, however many are due: a second sequence begun between
+  // another's keystrokes would garble both. A fire can outlast a tick now — an
+  // ENTER_MARKER splits the text into several spaced submits — so a `firing`
+  // guard serializes them, in place of the old "the whole sequence fits in one
+  // tick" spacing. It clears one keyDelay past the last keystroke, leaving even
+  // the final Enter spaced from whatever fires next.
   private tick(): void {
+    if (this.firing) return;
     const due = this.list()[0];
     if (!due || due.at > Date.now()) return;
     this.pending.delete(due.id);
     console.log(`scheduled input firing: ${JSON.stringify(due.d)}${due.esc ? ' (Esc first)' : ''}`);
-    const keys = due.esc ? ['\x1b', due.d, '\r'] : [due.d, '\r'];
+    const keys = fireKeys(due);
+    this.firing = true;
     this.write(keys[0]!);
     for (let i = 1; i < keys.length; i++) {
       setTimeout(() => this.write(keys[i]!), i * this.keyDelayMs);
     }
+    setTimeout(() => { this.firing = false; }, keys.length * this.keyDelayMs);
     this.arm();
     this.onChange();
   }

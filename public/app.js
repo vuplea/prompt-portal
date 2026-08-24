@@ -668,9 +668,10 @@ function renderScheds() {
   $('#sched-list').replaceChildren(...scheds.map((s) =>
     el('li', {}, [
       // title: the row ellipsizes, and a hover is the only way to read a
-      // long scheduled text in full. ⎋ marks an Esc-first schedule.
+      // long scheduled text in full. ⎋ marks an Esc-first schedule, ⏎⏎ a
+      // double-Enter one.
       el('div', { className: 'grow' }, [
-        el('div', { className: 'meta', textContent: (s.esc ? '⎋ ' : '') + s.d, title: s.d }),
+        el('div', { className: 'meta', textContent: (s.esc ? '⎋ ' : '') + (s.dbl ? '⏎⏎ ' : '') + s.d, title: s.d }),
       ]),
       el('span', { className: 'sched-eta', textContent: fmtEta(s.at - Date.now()) }),
       el('button', {
@@ -701,6 +702,7 @@ $('#sched-form').onsubmit = (e) => {
   if (!text || !Number.isFinite(hours) || hours <= 0) return;
   const msg = { t: 'sched', d: text, delay: Math.round(hours * 3600 * 1000) };
   if ($('#sched-esc').checked) msg.esc = true;
+  if ($('#sched-dbl').checked) msg.dbl = true;
   sendMsg(msg);
 };
 

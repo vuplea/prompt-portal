@@ -388,7 +388,7 @@ export async function runHost(spec: HostSpec, ctx: HostContext): Promise<never> 
           // rejected add re-sends the unchanged list — no rejection signal,
           // just the standing truth: a row that never appears was never
           // scheduled.
-          if (!scheduler.add(msg.d, msg.delay, msg.esc)) p({ t: 'scheds', scheds: scheduler.list() });
+          if (!scheduler.add(msg.d, msg.delay, msg.esc, msg.dbl)) p({ t: 'scheds', scheds: scheduler.list() });
           break;
         case 'unsched':
           scheduler.remove(msg.id);
