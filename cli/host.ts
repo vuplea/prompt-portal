@@ -44,6 +44,22 @@ export interface HostContext {
 // pass through untouched.
 const WIN32_INPUT_ESC = '\x1b[27;1;27;1;0;1_\x1b[27;1;27;0;0;1_';
 
+// Shift+Enter typed in the window (win32-input-mode). ConPTY gives a VT-input
+// app (Claude Code) only the key's character: CR submits, LF is its newline.
+// Key-event readers (codex, PSReadLine) still see VK_RETURN + Shift. The kitty
+// protocol can't help: ConPTY answers Claude's DA1 sentinel before the reply.
+const KITTY_QUERY = '\x1b[?u';
+const WIN32_INPUT_ENTER_RE = /\x1b\[13;(\d+);13;([01]);(\d+);(\d+)_/g;
+const SHIFT_PRESSED = 0x10;
+const CTRL_OR_ALT_PRESSED = 0x0f;
+
+export function shiftEnterAsNewline(input: string): string {
+  return input.replace(WIN32_INPUT_ENTER_RE, (seq, scan, down, state, repeat) =>
+    (Number(state) & SHIFT_PRESSED) && !(Number(state) & CTRL_OR_ALT_PRESSED)
+      ? `\x1b[13;${scan};10;${down};${state};${repeat}_`
+      : seq);
+}
+
 // "Take control back" must mean a person at the workstation. The window's
 // size changes with nobody at the desk — monitors detaching on sleep
 // collapse the desktop to a stub display and Windows resizes every window —
@@ -268,6 +284,13 @@ export async function runHost(spec: HostSpec, ctx: HostContext): Promise<never> 
 
     const locallyPresent = makeLocalPresenceProbe();
 
+    // Line-input readers (cmd.exe's prompt) take LF as no Enter at all, so the
+    // Shift+Enter rewrite waits for an app that asks for the kitty keyboard protocol.
+    let kittyAsked = false;
+    session.subscribe((msg) => {
+      if (msg.t === 'o' && msg.d!.includes(KITTY_QUERY)) kittyAsked = true;
+    });
+
     // Keystrokes go to the pty as raw bytes, Ctrl-C included, the way ssh
     // does it. The bytes are decoded through a streaming decoder so a
     // multi-byte character split across reads survives. The size take-back is
@@ -281,7 +304,7 @@ export async function runHost(spec: HostSpec, ctx: HostContext): Promise<never> 
       const { columns: c, rows: r } = process.stdout;
       if (locallyPresent() && c && r && (c !== ptyCols || r !== ptyRows)) resizeToWindow(c, r);
       const text = decoder.decode(chunk, { stream: true });
-      if (text.length > 0) session.write(text);
+      if (text.length > 0) session.write(kittyAsked ? shiftEnterAsNewline(text) : text);
     });
     process.stdin.on('end', () => void shutdown('terminal closed')); // terminal gone without a signal
 
